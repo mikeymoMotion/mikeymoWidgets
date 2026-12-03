@@ -11,6 +11,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _pickItem;
     private readonly ToolStripMenuItem _recentItem;
+    private readonly ToolStripMenuItem _matchItem;
     private readonly Control _invoker = new();
     private readonly EventWaitHandle _showEvent;
     private readonly RegisteredWaitHandle _showWait;
@@ -33,9 +34,16 @@ internal sealed class TrayContext : ApplicationContext
             Font = new Font(SystemFonts.MenuFont ?? Control.DefaultFont, FontStyle.Bold),
         };
         _recentItem = new ToolStripMenuItem("Recent colors");
+        _matchItem = new ToolStripMenuItem("Match document colors");
+        foreach (var (mode, label) in ColorUtil.MatchModes)
+        {
+            var m = mode;
+            _matchItem.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) => SetColorMatch(m)) { Tag = m });
+        }
         _menu = new ContextMenuStrip();
         _menu.Items.Add(_pickItem);
         _menu.Items.Add(_recentItem);
+        _menu.Items.Add(_matchItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add("Open HexPicker", null, (_, _) => ShowMain());
         _menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
@@ -54,8 +62,9 @@ internal sealed class TrayContext : ApplicationContext
             if (e.Button == MouseButtons.Left) ShowMain();
         };
 
-        _store.Changed += (_, _) => RefreshRecent();
+        _store.Changed += (_, _) => { RefreshRecent(); RefreshMatchMenu(); };
         RefreshRecent();
+        RefreshMatchMenu();
         ApplyHotkey(warnOnFailure: true);
 
         // Keep the startup entry pointing at this exe in case it was moved.
@@ -127,7 +136,7 @@ internal sealed class TrayContext : ApplicationContext
         if (_picker != null) return;
         try
         {
-            _picker = new EyedropperForm();
+            _picker = new EyedropperForm(Settings.ColorMatch);
         }
         catch (Exception ex)
         {
@@ -191,6 +200,20 @@ internal sealed class TrayContext : ApplicationContext
             _recentItem.DropDownItems.Add(ColorUtil.Format(hex, Settings), ColorUtil.MakeSwatchImage(hex, size),
                 (_, _) => ColorUtil.CopyToClipboard(ColorUtil.Format(hex, Settings)));
         }
+    }
+
+    private void SetColorMatch(ColorMatchMode mode)
+    {
+        var updated = SettingsForm.Clone(Settings);
+        updated.ColorMatch = mode;
+        _store.SaveSettings(updated);
+    }
+
+    private void RefreshMatchMenu()
+    {
+        foreach (ToolStripMenuItem item in _matchItem.DropDownItems)
+            item.Checked = item.Tag is ColorMatchMode m && m == Settings.ColorMatch;
+        _matchItem.Text = $"Match document colors: {ColorUtil.MatchModeShortName(Settings.ColorMatch)}";
     }
 
     // ---- Windows ----------------------------------------------------------------------

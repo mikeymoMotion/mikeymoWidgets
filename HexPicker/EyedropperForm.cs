@@ -19,14 +19,16 @@ internal sealed class EyedropperForm : Form
     private readonly Rectangle _virtual;    // virtual-screen bounds (all monitors), physical pixels
     private readonly Font _hexFont = new("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly Font _hintFont = new("Segoe UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
+    private readonly ColorMatchMode _match;
     private Point _pos;                      // cursor position in client coordinates
     private Rectangle _lastLoupe;
 
     /// <summary>The picked color as six hex digits, or null if cancelled.</summary>
     public string? PickedHex { get; private set; }
 
-    public EyedropperForm()
+    public EyedropperForm(ColorMatchMode match = ColorMatchMode.Off)
     {
+        _match = match;
         _virtual = SystemInformation.VirtualScreen;
         _shot = CaptureScreen(_virtual);
 
@@ -129,7 +131,7 @@ internal sealed class EyedropperForm : Form
 
     private void Pick(Point p)
     {
-        PickedHex = ColorUtil.ToHex(Sample(p));
+        PickedHex = ColorUtil.ToHex(ColorUtil.MatchDocument(Sample(p), _match));
         Close();
     }
 
@@ -227,7 +229,9 @@ internal sealed class EyedropperForm : Form
         using (var swatchBrush = new SolidBrush(color))
             g.FillRectangle(swatchBrush, swatch);
         g.DrawRectangle(Pens.White, swatch);
-        g.DrawString("#" + ColorUtil.ToHex(color), _hexFont, Brushes.White, swatch.Right + 6, label.Y + 7);
+        string text = "#" + ColorUtil.ToHex(ColorUtil.MatchDocument(color, _match));
+        if (_match != ColorMatchMode.Off) text += "  " + (_match == ColorMatchMode.Rec709Gamma24 ? "709" : "γ2.2");
+        g.DrawString(text, _hexFont, Brushes.White, swatch.Right + 6, label.Y + 7);
 
         g.DrawRectangle(Pens.White, r.X, r.Y, r.Width - 1, r.Height - 1);
     }

@@ -14,6 +14,45 @@ internal static class ColorUtil
         return Color.FromArgb(255, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
     }
 
+    public static readonly (ColorMatchMode Mode, string Label)[] MatchModes =
+    {
+        (ColorMatchMode.Off, "Off — copy exactly what's on screen"),
+        (ColorMatchMode.Rec709Gamma24, "Rec.709 Gamma 2.4 (After Effects / Premiere)"),
+        (ColorMatchMode.Gamma22, "Gamma 2.2"),
+    };
+
+    public static string MatchModeShortName(ColorMatchMode mode) => mode switch
+    {
+        ColorMatchMode.Rec709Gamma24 => "Rec.709 Gamma 2.4",
+        ColorMatchMode.Gamma22 => "Gamma 2.2",
+        _ => "Off",
+    };
+
+    /// <summary>
+    /// Converts a screen (sRGB) pixel into the value it has in a document of the given color space,
+    /// i.e. undoes the app's document-to-display conversion. Very dark values (below ~20/255) may be
+    /// off by a step or two because the screen has fewer distinct shades there.
+    /// </summary>
+    public static Color MatchDocument(Color screen, ColorMatchMode mode)
+    {
+        double gamma = mode switch
+        {
+            ColorMatchMode.Rec709Gamma24 => 2.4,
+            ColorMatchMode.Gamma22 => 2.2,
+            _ => 0,
+        };
+        if (gamma == 0) return screen;
+
+        int Channel(byte v)
+        {
+            double s = v / 255.0;
+            double linear = s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); // sRGB decode
+            return (int)Math.Round(255 * Math.Pow(linear, 1 / gamma));
+        }
+
+        return Color.FromArgb(255, Channel(screen.R), Channel(screen.G), Channel(screen.B));
+    }
+
     public static string Normalize(string hex) => hex.Trim().TrimStart('#').ToUpperInvariant();
 
     /// <summary>Formats a hex color the way the user asked for in Settings.</summary>

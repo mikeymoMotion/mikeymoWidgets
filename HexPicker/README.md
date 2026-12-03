@@ -26,6 +26,11 @@ A small Windows system-tray app. Press a hotkey, click any pixel on any screen, 
   | `.gpl` | GIMP, Inkscape, Krita, Blender |
   | `.css` / `.json` / `.txt` | Code and anything else |
 
+- **Match document colors.** Design apps shift colors when drawing them on screen, so a screen pixel can differ from the value in your project. Pick your project's working space (in Settings, or right-click the tray icon) and HexPicker converts the screen value back:
+  - **Rec.709 Gamma 2.4:** After Effects and Premiere projects using that working space. For example, #FD811D displays as #FD7A11, and HexPicker returns #FD811D.
+  - **Gamma 2.2:** working spaces with a pure 2.2 gamma.
+  - **Off** (default): copies exactly what's on screen. Use it for the web, photos, video, and apps that don't color-manage.
+  - Very dark values (below about 20/255) may be off by a step or two, because the screen has fewer distinct shades there.
 - **Settings:** hotkey, run when Windows starts, `#` prefix, lowercase, pick notification, open window after picking, history size.
 - Tray menu with **Recent colors** (click one to copy), Pick a color, Open, Settings and Exit.
 

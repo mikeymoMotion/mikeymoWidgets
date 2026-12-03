@@ -13,6 +13,7 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _notify;
     private readonly CheckBox _openAfterPick;
     private readonly NumericUpDown _maxHistory;
+    private readonly ComboBox _colorMatch;
 
     /// <summary>The edited settings (valid when the dialog returns OK).</summary>
     public AppSettings Result { get; private set; }
@@ -70,6 +71,21 @@ internal sealed class SettingsForm : Form
         _openAfterPick = AddCheck(layout, "Open the HexPicker window after picking", current.OpenWindowAfterPick);
 
         int row = _nextRow;
+        layout.Controls.Add(new Label { Text = "Match document colors:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 14, 10, 0) }, 0, row);
+        _colorMatch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300, Margin = new Padding(3, 10, 3, 3) };
+        foreach (var (_, label) in ColorUtil.MatchModes) _colorMatch.Items.Add(label);
+        _colorMatch.SelectedIndex = Math.Max(0, Array.FindIndex(ColorUtil.MatchModes, m => m.Mode == current.ColorMatch));
+        layout.Controls.Add(_colorMatch, 1, row);
+        layout.Controls.Add(new Label
+        {
+            Text = "Design apps shift colors when drawing them on screen. Pick the project's\n" +
+                   "working space to get the value in your document instead of the screen value.",
+            AutoSize = true,
+            ForeColor = Color.Gray,
+            Margin = new Padding(3, 0, 3, 4),
+        }, 1, row + 1);
+        row += 2;
+
         layout.Controls.Add(new Label { Text = "History size:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 14, 10, 0) }, 0, row);
         _maxHistory = new NumericUpDown { Minimum = 10, Maximum = 5000, Increment = 10, Value = Math.Clamp(current.MaxHistory, 10, 5000), Width = 80, Margin = new Padding(3, 10, 3, 3) };
         layout.Controls.Add(_maxHistory, 1, row);
@@ -137,10 +153,11 @@ internal sealed class SettingsForm : Form
         Result.ShowNotification = _notify.Checked;
         Result.OpenWindowAfterPick = _openAfterPick.Checked;
         Result.MaxHistory = (int)_maxHistory.Value;
+        Result.ColorMatch = ColorUtil.MatchModes[Math.Max(0, _colorMatch.SelectedIndex)].Mode;
         DialogResult = DialogResult.OK;
         Close();
     }
 
-    private static AppSettings Clone(AppSettings s) =>
+    public static AppSettings Clone(AppSettings s) =>
         JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s))!;
 }

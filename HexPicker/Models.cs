@@ -9,6 +9,23 @@ public sealed class AppSettings
     public bool ShowNotification { get; set; } = true;
     public bool OpenWindowAfterPick { get; set; }
     public int MaxHistory { get; set; } = 200;
+    /// <summary>Converts on-screen colors back to a document color space's values when picking.</summary>
+    public ColorMatchMode ColorMatch { get; set; } = ColorMatchMode.Off;
+}
+
+/// <summary>
+/// The color space of the document the color is picked from. Design apps convert document colors
+/// for display, so the screen pixel can differ from the value in the project; this undoes that.
+/// All options share sRGB/Rec.709 primaries and differ only in their tone curve.
+/// </summary>
+public enum ColorMatchMode
+{
+    /// <summary>Copy exactly what is on screen.</summary>
+    Off = 0,
+    /// <summary>After Effects / Premiere "Rec.709 Gamma 2.4" (BT.1886) working space.</summary>
+    Rec709Gamma24 = 1,
+    /// <summary>Pure gamma 2.2 working spaces.</summary>
+    Gamma22 = 2,
 }
 
 public sealed class ColorEntry
