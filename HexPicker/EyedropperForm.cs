@@ -21,7 +21,6 @@ internal sealed class EyedropperForm : Form
     private readonly Font _hintFont = new("Segoe UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
     private Point _pos;                      // cursor position in client coordinates
     private Rectangle _lastLoupe;
-    private bool _closing;
 
     /// <summary>The picked color as six hex digits, or null if cancelled.</summary>
     public string? PickedHex { get; private set; }
@@ -29,12 +28,7 @@ internal sealed class EyedropperForm : Form
     public EyedropperForm()
     {
         _virtual = SystemInformation.VirtualScreen;
-        _shot = new Bitmap(_virtual.Width, _virtual.Height, PixelFormat.Format32bppArgb);
-        using (var g = Graphics.FromImage(_shot))
-        {
-            g.CopyFromScreen(_virtual.Location, Point.Empty, _virtual.Size,
-                CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
-        }
+        _shot = CaptureScreen(_virtual);
 
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
@@ -42,11 +36,35 @@ internal sealed class EyedropperForm : Form
         ShowInTaskbar = false;
         TopMost = true;
         KeyPreview = true;
-        Cursor = Cursors.Cross;
+        Cursor = EyedropperCursor.Get();
         Text = "HexPicker Eyedropper";
         Bounds = _virtual;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
+    }
+
+    /// <summary>
+    /// Copies every monitor into a bitmap. Uses GDI BitBlt directly (Graphics.CopyFromScreen
+    /// rejects SourceCopy combined with CaptureBlt).
+    /// </summary>
+    private static Bitmap CaptureScreen(Rectangle area)
+    {
+        var bmp = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
+        using var g = Graphics.FromImage(bmp);
+        IntPtr dest = g.GetHdc();
+        IntPtr screen = Native.GetDC(IntPtr.Zero);
+        try
+        {
+            if (!Native.BitBlt(dest, 0, 0, area.Width, area.Height, screen, area.X, area.Y,
+                    Native.SRCCOPY | Native.CAPTUREBLT))
+                throw new System.ComponentModel.Win32Exception();
+        }
+        finally
+        {
+            Native.ReleaseDC(IntPtr.Zero, screen);
+            g.ReleaseHdc(dest);
+        }
+        return bmp;
     }
 
     protected override void OnShown(EventArgs e)
@@ -64,19 +82,6 @@ internal sealed class EyedropperForm : Form
         e.Cancel = true;
         base.OnDpiChanged(e);
         Bounds = _virtual;
-    }
-
-    protected override void OnDeactivate(EventArgs e)
-    {
-        base.OnDeactivate(e);
-        // If something steals focus (e.g. Alt+Tab), cancel rather than leave a frozen screen up.
-        if (Visible && !_closing) Close();
-    }
-
-    protected override void OnFormClosing(FormClosingEventArgs e)
-    {
-        _closing = true;
-        base.OnFormClosing(e);
     }
 
     // ---- Input -----------------------------------------------------------

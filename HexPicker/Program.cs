@@ -26,9 +26,26 @@ internal static class Program
 
         bool startMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
 
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => LogCrash(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash(e.ExceptionObject as Exception);
+
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new TrayContext(startMinimized));
+    }
+
+    private static void LogCrash(Exception? ex)
+    {
+        string logPath = Path.Combine(DataStore.Folder, "error.log");
+        try
+        {
+            Directory.CreateDirectory(DataStore.Folder);
+            File.AppendAllText(logPath, $"[{DateTime.Now:u}] Unhandled error{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch { /* best effort */ }
+        MessageBox.Show($"Something went wrong:\n\n{ex?.Message}\n\nDetails were saved to:\n{logPath}",
+            "HexPicker", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 }

@@ -131,7 +131,8 @@ internal sealed class TrayContext : ApplicationContext
         }
         catch (Exception ex)
         {
-            _tray.ShowBalloonTip(5000, "HexPicker", "Couldn't capture the screen: " + ex.Message, ToolTipIcon.Error);
+            _picker = null;
+            ReportError("Couldn't start the eyedropper", ex);
             if (restoreMain) ShowMain();
             return;
         }
@@ -144,6 +145,20 @@ internal sealed class TrayContext : ApplicationContext
             if (restoreMain || (hex != null && Settings.OpenWindowAfterPick)) ShowMain();
         };
         _picker.Show();
+    }
+
+    /// <summary>Shows an error dialog and appends details to %APPDATA%\HexPicker\error.log.</summary>
+    private static void ReportError(string what, Exception ex)
+    {
+        string logPath = Path.Combine(DataStore.Folder, "error.log");
+        try
+        {
+            Directory.CreateDirectory(DataStore.Folder);
+            File.AppendAllText(logPath, $"[{DateTime.Now:u}] {what}{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch { /* logging is best effort */ }
+        MessageBox.Show($"{what}:\n\n{ex.Message}\n\nDetails were saved to:\n{logPath}",
+            "HexPicker", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 
     private void OnPicked(string hex)
