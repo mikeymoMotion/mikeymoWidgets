@@ -98,7 +98,7 @@ internal sealed class MainForm : Form
         _palettesFlow.DragOver += (_, e) => e.Effect = HasSwatch(e) ? DragDropEffects.Copy : DragDropEffects.None;
         _palettesFlow.DragDrop += (_, e) =>
         {
-            if (SwatchControl.TryReadPayload(e.Data, out var hex, out _))
+            if (SwatchControl.TryReadPayload(e.Data, out var hex, out string? _fromPalette))
                 Store.CreatePalette(null, new[] { hex });
         };
 
