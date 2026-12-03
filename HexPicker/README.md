@@ -10,6 +10,7 @@ A small Windows system-tray app. Press a hotkey, click any pixel on any screen, 
   - Esc or right-click cancels.
 - **Copied instantly** as `#RRGGBB`. You can turn off the `#` and switch to lowercase in Settings.
 - **History** of picked swatches with their hex codes. Click a swatch to copy it, or right-click it to copy RGB, add it to a palette, or remove it.
+- **Size slider and Grid / List view** (toolbar, top right). Make swatches bigger or smaller, or switch History and Palettes to a list showing each color with its hex code and RGB values. Your choice is remembered.
 - **Palettes (categories).** Drag swatches from History onto a palette.
   - Dropping a swatch onto empty space creates a new palette.
   - Dragging between palettes moves a color. Hold **Ctrl** to copy it instead.

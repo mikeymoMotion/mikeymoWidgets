@@ -16,11 +16,11 @@ internal sealed class PalettePanel : Panel
 
     public Palette Palette { get; }
 
-    public PalettePanel(Palette palette, MainForm host, float scale)
+    public PalettePanel(Palette palette, MainForm host, SwatchView view)
     {
         Palette = palette;
         _host = host;
-        _scale = scale;
+        _scale = view.Scale;
         DoubleBuffered = true;
         BackColor = Color.White;
         Margin = new Padding(S(6), S(6), S(6), S(4));
@@ -50,8 +50,9 @@ internal sealed class PalettePanel : Panel
 
         foreach (var hex in palette.Colors)
         {
-            var swatch = new SwatchControl(hex, palette, scale) { Font = host.Font };
+            var swatch = new SwatchControl(hex, palette, view) { Font = host.Font };
             host.WireSwatch(swatch);
+            host.ToolTip.SetToolTip(swatch, $"#{hex}   RGB {ColorUtil.ToRgbString(hex)}");
             _swatches.Add(swatch);
             Controls.Add(swatch);
         }
@@ -61,6 +62,16 @@ internal sealed class PalettePanel : Panel
     }
 
     private int S(int v) => (int)Math.Round(v * _scale);
+
+    /// <summary>Switches swatches between tiles/list rows or resizes them, without rebuilding.</summary>
+    public void ApplyView(SwatchView view)
+    {
+        SuspendLayout();
+        foreach (var s in _swatches) s.ApplyView(view);
+        ResumeLayout(false);
+        DoLayout();
+        Invalidate();
+    }
 
     private void ShowPaletteMenu()
     {
@@ -107,6 +118,14 @@ internal sealed class PalettePanel : Panel
             int gap = S(6);
             foreach (var s in _swatches)
             {
+                if (s.IsListRow)
+                {
+                    // One full-width row per color.
+                    s.SetRowWidth(Width - pad * 2);
+                    s.Location = new Point(pad, rowBottom == header ? header : rowBottom + S(2));
+                    rowBottom = s.Bottom;
+                    continue;
+                }
                 if (x + s.Width > Width - pad && x > pad)
                 {
                     x = pad;
@@ -182,7 +201,9 @@ internal sealed class PalettePanel : Panel
         for (int i = 0; i < _swatches.Count; i++)
         {
             var b = _swatches[i].Bounds;
-            if (b.Contains(p)) return p.X < b.Left + b.Width / 2 ? i : i + 1;
+            if (!b.Contains(p)) continue;
+            bool before = _swatches[i].IsListRow ? p.Y < b.Top + b.Height / 2 : p.X < b.Left + b.Width / 2;
+            return before ? i : i + 1;
         }
         return -1;
     }

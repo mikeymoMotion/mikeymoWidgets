@@ -13,6 +13,10 @@ public sealed class AppSettings
     public ColorMatchMode ColorMatch { get; set; } = ColorMatchMode.Auto;
     /// <summary>Used when <see cref="ColorMatch"/> is Auto: which color space each app's documents use.</summary>
     public List<AppColorRule> AppRules { get; set; } = AppColorRule.Defaults();
+    /// <summary>Swatch tile size in History/Palettes (logical pixels).</summary>
+    public int SwatchSize { get; set; } = SwatchView.DefaultSize;
+    /// <summary>Show History/Palettes as a list with hex codes instead of tiles.</summary>
+    public bool ListView { get; set; }
     /// <summary>Bumped when a setting's default changes, so older settings files can be migrated.</summary>
     public int SettingsVersion { get; set; }
     public const int CurrentSettingsVersion = 2;

@@ -24,6 +24,13 @@ internal sealed class MainForm : Form
 
     private float UiScale => DeviceDpi / 96f;
 
+    private SwatchView View => new(Settings.ListView, Settings.SwatchSize, UiScale);
+
+    private readonly ToolStripButton _gridButton;
+    private readonly ToolStripButton _listButton;
+    private readonly TrackBar _sizeSlider;
+    private readonly System.Windows.Forms.Timer _viewSaveTimer;
+
     public MainForm(DataStore store, Action requestPick, Action openSettings)
     {
         Store = store;
@@ -59,7 +66,48 @@ internal sealed class MainForm : Form
         };
         var settings = new ToolStripButton("Settings") { Alignment = ToolStripItemAlignment.Right };
         settings.Click += (_, _) => _openSettings();
-        toolbar.Items.AddRange(new ToolStripItem[] { _pickButton, new ToolStripSeparator(), newPalette, exportAll, settings });
+
+        // View controls (right side): size slider + Grid/List toggle. Right-aligned items are laid out
+        // right-to-left in the order added.
+        _sizeSlider = new TrackBar
+        {
+            Minimum = SwatchView.MinSize,
+            Maximum = SwatchView.MaxSize,
+            SmallChange = 4,
+            LargeChange = 16,
+            TickStyle = TickStyle.None,
+            AutoSize = false,
+            Width = 130,
+            Height = 26,
+            Value = Math.Clamp(Settings.SwatchSize, SwatchView.MinSize, SwatchView.MaxSize),
+        };
+        _sizeSlider.ValueChanged += (_, _) =>
+        {
+            Settings.SwatchSize = _sizeSlider.Value; // tile size in grid view, row height in list view
+            ApplyView();
+        };
+        var sizeHost = new ToolStripControlHost(_sizeSlider) { Alignment = ToolStripItemAlignment.Right, AutoSize = false, Width = 134 };
+        ToolTip.SetToolTip(_sizeSlider, "Swatch size");
+        var sizeLabel = new ToolStripLabel("Size") { Alignment = ToolStripItemAlignment.Right, ForeColor = Color.Gray };
+        _gridButton = new ToolStripButton("▦ Grid") { Alignment = ToolStripItemAlignment.Right, ToolTipText = "Show swatches as tiles" };
+        _listButton = new ToolStripButton("☰ List") { Alignment = ToolStripItemAlignment.Right, ToolTipText = "Show swatches as a list with hex codes" };
+        _gridButton.Click += (_, _) => SetListView(false);
+        _listButton.Click += (_, _) => SetListView(true);
+
+        _viewSaveTimer = new System.Windows.Forms.Timer { Interval = 700 };
+        _viewSaveTimer.Tick += (_, _) =>
+        {
+            _viewSaveTimer.Stop();
+            try { Store.Save(); } catch { /* view prefs are not critical */ }
+        };
+
+        toolbar.Items.AddRange(new ToolStripItem[]
+        {
+            _pickButton, new ToolStripSeparator(), newPalette, exportAll,
+            settings, new ToolStripSeparator { Alignment = ToolStripItemAlignment.Right },
+            _listButton, _gridButton, sizeHost, sizeLabel,
+        });
+        UpdateViewButtons();
 
         // ---- History (left) ----
         var historyHeader = MakeHeader("History", out _historyCount);
@@ -75,6 +123,7 @@ internal sealed class MainForm : Form
             BackColor = Color.White,
             Padding = new Padding(6),
         };
+        _historyFlow.Resize += (_, _) => SizeHistoryRows();
 
         // ---- Palettes (right) ----
         var palettesHeader = MakeHeader("Palettes", out _);
@@ -208,7 +257,7 @@ internal sealed class MainForm : Form
         {
             foreach (var entry in Store.Data.History)
             {
-                var swatch = new SwatchControl(entry.Hex, null, UiScale) { Font = Font };
+                var swatch = new SwatchControl(entry.Hex, null, View) { Font = Font };
                 WireSwatch(swatch);
                 ToolTip.SetToolTip(swatch, $"#{entry.Hex}   RGB {ColorUtil.ToRgbString(entry.Hex)}\nPicked {entry.PickedAt:g}");
                 _historyFlow.Controls.Add(swatch);
@@ -216,6 +265,7 @@ internal sealed class MainForm : Form
         }
 
         _historyCount.Text = Store.Data.History.Count == 0 ? "" : $"({Store.Data.History.Count})";
+        SizeHistoryRows();
         _historyFlow.ResumeLayout();
         _historyFlow.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
     }
@@ -239,7 +289,7 @@ internal sealed class MainForm : Form
         else
         {
             foreach (var palette in Store.Data.Palettes)
-                _palettesFlow.Controls.Add(new PalettePanel(palette, this, UiScale) { Font = Font });
+                _palettesFlow.Controls.Add(new PalettePanel(palette, this, View) { Font = Font });
         }
 
         SizePalettePanels();
@@ -254,6 +304,52 @@ internal sealed class MainForm : Form
         {
             if (c is PalettePanel p) p.Width = Math.Max(100, width - p.Margin.Horizontal);
         }
+    }
+
+    /// <summary>In list view, makes each history row span the panel.</summary>
+    private void SizeHistoryRows()
+    {
+        if (!Settings.ListView) return;
+        // Always leave room for the scrollbar so rows don't flip width as it appears/disappears.
+        int scrollbar = _historyFlow.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
+        int width = _historyFlow.ClientSize.Width - _historyFlow.Padding.Horizontal - scrollbar;
+        foreach (Control c in _historyFlow.Controls)
+            if (c is SwatchControl s) s.SetRowWidth(Math.Max(60, width - s.Margin.Horizontal));
+    }
+
+    // ---- View (size / grid / list) ---------------------------------------
+
+    private void SetListView(bool list)
+    {
+        Settings.ListView = list;
+        UpdateViewButtons();
+        ApplyView();
+    }
+
+    private void UpdateViewButtons()
+    {
+        _gridButton.Checked = !Settings.ListView;
+        _listButton.Checked = Settings.ListView;
+    }
+
+    /// <summary>Resizes / re-lays-out existing swatches for the current view, then saves it shortly after.</summary>
+    private void ApplyView()
+    {
+        var view = View;
+
+        _historyFlow.SuspendLayout();
+        foreach (Control c in _historyFlow.Controls)
+            if (c is SwatchControl s) s.ApplyView(view);
+        SizeHistoryRows();
+        _historyFlow.ResumeLayout();
+
+        _palettesFlow.SuspendLayout();
+        foreach (Control c in _palettesFlow.Controls)
+            if (c is PalettePanel p) p.ApplyView(view);
+        _palettesFlow.ResumeLayout();
+
+        _viewSaveTimer.Stop();
+        _viewSaveTimer.Start();
     }
 
     private static void DisposeChildren(Control parent)
@@ -465,6 +561,8 @@ internal sealed class MainForm : Form
         {
             Store.Changed -= OnStoreChanged;
             _statusTimer.Dispose();
+            if (_viewSaveTimer.Enabled) { try { Store.Save(); } catch { } }
+            _viewSaveTimer.Dispose();
             ToolTip.Dispose();
         }
         base.Dispose(disposing);
