@@ -24,11 +24,9 @@ internal sealed class MainForm : Form
 
     private float UiScale => DeviceDpi / 96f;
 
-    private SwatchView View => new(Settings.ListView, Settings.SwatchSize, UiScale);
+    private SwatchView HistoryView => new(Settings.HistoryListView, Settings.HistorySwatchSize, UiScale);
+    private SwatchView PaletteView => new(Settings.PaletteListView, Settings.PaletteSwatchSize, UiScale);
 
-    private readonly ToolStripButton _gridButton;
-    private readonly ToolStripButton _listButton;
-    private readonly TrackBar _sizeSlider;
     private readonly System.Windows.Forms.Timer _viewSaveTimer;
 
     public MainForm(DataStore store, Action requestPick, Action openSettings)
@@ -67,33 +65,6 @@ internal sealed class MainForm : Form
         var settings = new ToolStripButton("Settings") { Alignment = ToolStripItemAlignment.Right };
         settings.Click += (_, _) => _openSettings();
 
-        // View controls (right side): size slider + Grid/List toggle. Right-aligned items are laid out
-        // right-to-left in the order added.
-        _sizeSlider = new TrackBar
-        {
-            Minimum = SwatchView.MinSize,
-            Maximum = SwatchView.MaxSize,
-            SmallChange = 4,
-            LargeChange = 16,
-            TickStyle = TickStyle.None,
-            AutoSize = false,
-            Width = 130,
-            Height = 26,
-            Value = Math.Clamp(Settings.SwatchSize, SwatchView.MinSize, SwatchView.MaxSize),
-        };
-        _sizeSlider.ValueChanged += (_, _) =>
-        {
-            Settings.SwatchSize = _sizeSlider.Value; // tile size in grid view, row height in list view
-            ApplyView();
-        };
-        var sizeHost = new ToolStripControlHost(_sizeSlider) { Alignment = ToolStripItemAlignment.Right, AutoSize = false, Width = 134 };
-        ToolTip.SetToolTip(_sizeSlider, "Swatch size");
-        var sizeLabel = new ToolStripLabel("Size") { Alignment = ToolStripItemAlignment.Right, ForeColor = Color.Gray };
-        _gridButton = new ToolStripButton("▦ Grid") { Alignment = ToolStripItemAlignment.Right, ToolTipText = "Show swatches as tiles" };
-        _listButton = new ToolStripButton("☰ List") { Alignment = ToolStripItemAlignment.Right, ToolTipText = "Show swatches as a list with hex codes" };
-        _gridButton.Click += (_, _) => SetListView(false);
-        _listButton.Click += (_, _) => SetListView(true);
-
         _viewSaveTimer = new System.Windows.Forms.Timer { Interval = 700 };
         _viewSaveTimer.Tick += (_, _) =>
         {
@@ -101,16 +72,16 @@ internal sealed class MainForm : Form
             try { Store.Save(); } catch { /* view prefs are not critical */ }
         };
 
-        toolbar.Items.AddRange(new ToolStripItem[]
-        {
-            _pickButton, new ToolStripSeparator(), newPalette, exportAll,
-            settings, new ToolStripSeparator { Alignment = ToolStripItemAlignment.Right },
-            _listButton, _gridButton, sizeHost, sizeLabel,
-        });
-        UpdateViewButtons();
+        toolbar.Items.AddRange(new ToolStripItem[] { _pickButton, new ToolStripSeparator(), newPalette, exportAll, settings });
 
         // ---- History (left) ----
-        var historyHeader = MakeHeader("History", out _historyCount);
+        var historyView = MakeViewControls(Settings.HistorySwatchSize, Settings.HistoryListView, (size, list) =>
+        {
+            Settings.HistorySwatchSize = size;
+            Settings.HistoryListView = list;
+            ApplyHistoryView();
+        });
+        var historyHeader = MakeHeader("History", out _historyCount, historyView);
         var historyMenu = new Button { Text = "•••", FlatStyle = FlatStyle.System, Width = 40, Dock = DockStyle.Right };
         historyMenu.Click += (_, _) => ShowHistoryMenu(historyMenu);
         historyHeader.Controls.Add(historyMenu);
@@ -126,7 +97,13 @@ internal sealed class MainForm : Form
         _historyFlow.Resize += (_, _) => SizeHistoryRows();
 
         // ---- Palettes (right) ----
-        var palettesHeader = MakeHeader("Palettes", out _);
+        var paletteView = MakeViewControls(Settings.PaletteSwatchSize, Settings.PaletteListView, (size, list) =>
+        {
+            Settings.PaletteSwatchSize = size;
+            Settings.PaletteListView = list;
+            ApplyPaletteView();
+        });
+        var palettesHeader = MakeHeader("Palettes", out _, paletteView);
         var addPalette = new Button { Text = "+ New", FlatStyle = FlatStyle.System, AutoSize = true, Dock = DockStyle.Right };
         addPalette.Click += (_, _) => CreatePaletteInteractive();
         palettesHeader.Controls.Add(addPalette);
@@ -182,7 +159,47 @@ internal sealed class MainForm : Form
     private const string DefaultStatus =
         "Click a swatch to copy it  ·  Drag swatches into palettes (hold Ctrl to copy between palettes)  ·  Right-click for more";
 
-    private static Panel MakeHeader(string text, out Label countLabel)
+    /// <summary>Size slider + Grid/List toggle for one side. <paramref name="changed"/> gets (size, list).</summary>
+    private Control MakeViewControls(int size, bool list, Action<int, bool> changed)
+    {
+        var strip = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 0, 6, 0),
+        };
+        var slider = new TrackBar
+        {
+            Minimum = SwatchView.MinSize,
+            Maximum = SwatchView.MaxSize,
+            SmallChange = 4,
+            LargeChange = 16,
+            TickStyle = TickStyle.None,
+            AutoSize = false,
+            Width = 90,
+            Height = 24,
+            Margin = new Padding(0),
+            Value = Math.Clamp(size, SwatchView.MinSize, SwatchView.MaxSize),
+        };
+        var grid = new RadioButton { Text = "▦", Appearance = Appearance.Button, Width = 28, Height = 24, TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(4, 0, 0, 0), Checked = !list };
+        var listButton = new RadioButton { Text = "☰", Appearance = Appearance.Button, Width = 28, Height = 24, TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0), Checked = list };
+        ToolTip.SetToolTip(slider, "Swatch size (row height in list view)");
+        ToolTip.SetToolTip(grid, "Grid: color tiles");
+        ToolTip.SetToolTip(listButton, "List: colors with hex codes");
+
+        slider.ValueChanged += (_, _) => changed(slider.Value, listButton.Checked);
+        listButton.CheckedChanged += (_, _) => changed(slider.Value, listButton.Checked);
+
+        strip.Controls.Add(slider);
+        strip.Controls.Add(grid);
+        strip.Controls.Add(listButton);
+        return strip;
+    }
+
+    private static Panel MakeHeader(string text, out Label countLabel, Control viewControls)
     {
         var header = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(10, 6, 8, 6), BackColor = SystemColors.Control };
         countLabel = new Label { Dock = DockStyle.Left, AutoSize = true, ForeColor = Color.Gray, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(4, 5, 0, 0) };
@@ -194,6 +211,7 @@ internal sealed class MainForm : Form
             Font = new Font("Segoe UI", 11f, FontStyle.Bold),
             TextAlign = ContentAlignment.MiddleLeft,
         };
+        header.Controls.Add(viewControls); // added before the header's own buttons, so those stay outermost
         header.Controls.Add(countLabel);
         header.Controls.Add(title);
         return header;
@@ -257,7 +275,7 @@ internal sealed class MainForm : Form
         {
             foreach (var entry in Store.Data.History)
             {
-                var swatch = new SwatchControl(entry.Hex, null, View) { Font = Font };
+                var swatch = new SwatchControl(entry.Hex, null, HistoryView) { Font = Font };
                 WireSwatch(swatch);
                 ToolTip.SetToolTip(swatch, $"#{entry.Hex}   RGB {ColorUtil.ToRgbString(entry.Hex)}\nPicked {entry.PickedAt:g}");
                 _historyFlow.Controls.Add(swatch);
@@ -289,7 +307,7 @@ internal sealed class MainForm : Form
         else
         {
             foreach (var palette in Store.Data.Palettes)
-                _palettesFlow.Controls.Add(new PalettePanel(palette, this, View) { Font = Font });
+                _palettesFlow.Controls.Add(new PalettePanel(palette, this, PaletteView) { Font = Font });
         }
 
         SizePalettePanels();
@@ -309,7 +327,7 @@ internal sealed class MainForm : Form
     /// <summary>In list view, makes each history row span the panel.</summary>
     private void SizeHistoryRows()
     {
-        if (!Settings.ListView) return;
+        if (!Settings.HistoryListView) return;
         // Always leave room for the scrollbar so rows don't flip width as it appears/disappears.
         int scrollbar = _historyFlow.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
         int width = _historyFlow.ClientSize.Width - _historyFlow.Padding.Horizontal - scrollbar;
@@ -319,35 +337,32 @@ internal sealed class MainForm : Form
 
     // ---- View (size / grid / list) ---------------------------------------
 
-    private void SetListView(bool list)
+    /// <summary>Resizes / re-lays-out History swatches for its current view (no rebuild).</summary>
+    private void ApplyHistoryView()
     {
-        Settings.ListView = list;
-        UpdateViewButtons();
-        ApplyView();
-    }
-
-    private void UpdateViewButtons()
-    {
-        _gridButton.Checked = !Settings.ListView;
-        _listButton.Checked = Settings.ListView;
-    }
-
-    /// <summary>Resizes / re-lays-out existing swatches for the current view, then saves it shortly after.</summary>
-    private void ApplyView()
-    {
-        var view = View;
-
+        var view = HistoryView;
         _historyFlow.SuspendLayout();
         foreach (Control c in _historyFlow.Controls)
             if (c is SwatchControl s) s.ApplyView(view);
         SizeHistoryRows();
         _historyFlow.ResumeLayout();
+        SaveViewSoon();
+    }
 
+    /// <summary>Resizes / re-lays-out palette swatches for their current view (no rebuild).</summary>
+    private void ApplyPaletteView()
+    {
+        var view = PaletteView;
         _palettesFlow.SuspendLayout();
         foreach (Control c in _palettesFlow.Controls)
             if (c is PalettePanel p) p.ApplyView(view);
         _palettesFlow.ResumeLayout();
+        SaveViewSoon();
+    }
 
+    /// <summary>Saves view prefs shortly after the last change (the slider fires many times while dragging).</summary>
+    private void SaveViewSoon()
+    {
         _viewSaveTimer.Stop();
         _viewSaveTimer.Start();
     }

@@ -13,13 +13,23 @@ public sealed class AppSettings
     public ColorMatchMode ColorMatch { get; set; } = ColorMatchMode.Auto;
     /// <summary>Used when <see cref="ColorMatch"/> is Auto: which color space each app's documents use.</summary>
     public List<AppColorRule> AppRules { get; set; } = AppColorRule.Defaults();
-    /// <summary>Swatch tile size in History/Palettes (logical pixels).</summary>
-    public int SwatchSize { get; set; } = SwatchView.DefaultSize;
-    /// <summary>Show History/Palettes as a list with hex codes instead of tiles.</summary>
-    public bool ListView { get; set; }
+    /// <summary>Swatch tile size (grid) or row height (list) in History, in logical pixels.</summary>
+    public int HistorySwatchSize { get; set; } = SwatchView.DefaultSize;
+    /// <summary>Show History as a list with hex codes instead of tiles.</summary>
+    public bool HistoryListView { get; set; }
+    /// <summary>Swatch tile size (grid) or row height (list) in Palettes, in logical pixels.</summary>
+    public int PaletteSwatchSize { get; set; } = SwatchView.DefaultSize;
+    /// <summary>Show Palettes as a list with hex codes instead of tiles.</summary>
+    public bool PaletteListView { get; set; }
+
+    /// <summary>Pre-v3 shared view settings; read once for migration, then dropped.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? SwatchSize { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ListView { get; set; }
     /// <summary>Bumped when a setting's default changes, so older settings files can be migrated.</summary>
     public int SettingsVersion { get; set; }
-    public const int CurrentSettingsVersion = 2;
+    public const int CurrentSettingsVersion = 3;
 }
 
 /// <summary>"Colors picked from this app are in this color space."</summary>

@@ -40,12 +40,21 @@ internal sealed class DataStore
         Data.Settings ??= new AppSettings();
         Data.Settings.Hotkey ??= Hotkey.Default;
         Data.Settings.AppRules ??= AppColorRule.Defaults();
-        if (Data.Settings.SettingsVersion < AppSettings.CurrentSettingsVersion)
+        var s = Data.Settings;
+        if (s.SettingsVersion < 2)
         {
             // v2 introduced automatic per-app color matching; switch existing installs to it.
-            Data.Settings.ColorMatch = ColorMatchMode.Auto;
-            Data.Settings.SettingsVersion = AppSettings.CurrentSettingsVersion;
+            s.ColorMatch = ColorMatchMode.Auto;
         }
+        if (s.SettingsVersion < 3)
+        {
+            // v3 split the shared view settings into separate History / Palettes settings.
+            if (s.SwatchSize is int size) s.HistorySwatchSize = s.PaletteSwatchSize = size;
+            if (s.ListView is bool list) s.HistoryListView = s.PaletteListView = list;
+        }
+        s.SwatchSize = null;
+        s.ListView = null;
+        s.SettingsVersion = AppSettings.CurrentSettingsVersion;
         Data.Settings.AppRules.RemoveAll(r => r == null || string.IsNullOrWhiteSpace(r.App));
         Data.History ??= new List<ColorEntry>();
         Data.Palettes ??= new List<Palette>();
