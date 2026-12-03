@@ -136,7 +136,7 @@ internal sealed class TrayContext : ApplicationContext
         if (_picker != null) return;
         try
         {
-            _picker = new EyedropperForm(Settings.ColorMatch);
+            _picker = new EyedropperForm(Settings);
         }
         catch (Exception ex)
         {

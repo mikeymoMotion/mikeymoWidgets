@@ -12,25 +12,28 @@ internal sealed class EyedropperForm : Form
 {
     private const int Cells = 11;           // pixels shown across the loupe (odd)
     private const int Zoom = 12;            // magnification
-    private const int LabelHeight = 30;
+    private const int LabelHeight = 48;
     private const int CursorOffset = 24;
 
     private readonly Bitmap _shot;
     private readonly Rectangle _virtual;    // virtual-screen bounds (all monitors), physical pixels
     private readonly Font _hexFont = new("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly Font _hintFont = new("Segoe UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
-    private readonly ColorMatchMode _match;
+    private readonly Font _appFont = new("Segoe UI", 10f, FontStyle.Regular, GraphicsUnit.Pixel);
+    private readonly AppSettings _settings;
+    private readonly WindowSnapshot _windows;
     private Point _pos;                      // cursor position in client coordinates
     private Rectangle _lastLoupe;
 
     /// <summary>The picked color as six hex digits, or null if cancelled.</summary>
     public string? PickedHex { get; private set; }
 
-    public EyedropperForm(ColorMatchMode match = ColorMatchMode.Off)
+    public EyedropperForm(AppSettings settings)
     {
-        _match = match;
+        _settings = settings;
         _virtual = SystemInformation.VirtualScreen;
         _shot = CaptureScreen(_virtual);
+        _windows = WindowSnapshot.Capture(); // before our overlay exists, so it's the apps underneath
 
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
@@ -131,8 +134,16 @@ internal sealed class EyedropperForm : Form
 
     private void Pick(Point p)
     {
-        PickedHex = ColorUtil.ToHex(ColorUtil.MatchDocument(Sample(p), _match));
+        var (_, mode) = SourceAt(p);
+        PickedHex = ColorUtil.ToHex(ColorUtil.MatchDocument(Sample(p), mode));
         Close();
+    }
+
+    /// <summary>The app under a client point and the color space to convert from.</summary>
+    private (string? App, ColorMatchMode Mode) SourceAt(Point p)
+    {
+        string? app = _windows.AppAt(new Point(p.X + _virtual.X, p.Y + _virtual.Y));
+        return (app, ColorUtil.ResolveMode(_settings, app));
     }
 
     private Color Sample(Point p)
@@ -225,13 +236,19 @@ internal sealed class EyedropperForm : Form
         var label = new Rectangle(r.X, mag.Bottom + 1, r.Width, LabelHeight - 1);
         using (var labelBg = new SolidBrush(Color.FromArgb(30, 30, 30)))
             g.FillRectangle(labelBg, label);
-        var swatch = new Rectangle(label.X + 6, label.Y + 6, label.Height - 12, label.Height - 12);
+        var swatch = new Rectangle(label.X + 6, label.Y + 6, 18, 18);
         using (var swatchBrush = new SolidBrush(color))
             g.FillRectangle(swatchBrush, swatch);
         g.DrawRectangle(Pens.White, swatch);
-        string text = "#" + ColorUtil.ToHex(ColorUtil.MatchDocument(color, _match));
-        if (_match != ColorMatchMode.Off) text += "  " + (_match == ColorMatchMode.Rec709Gamma24 ? "709" : "γ2.2");
-        g.DrawString(text, _hexFont, Brushes.White, swatch.Right + 6, label.Y + 7);
+        var (app, mode) = SourceAt(p);
+        g.DrawString("#" + ColorUtil.ToHex(ColorUtil.MatchDocument(color, mode)), _hexFont, Brushes.White, swatch.Right + 6, label.Y + 7);
+
+        // Second line: where the color is coming from and how it's being converted.
+        string source = (app ?? "Desktop") + " · " + (mode == ColorMatchMode.Off ? "screen value" : ColorUtil.MatchModeShortName(mode));
+        var sourceRect = new RectangleF(label.X + 6, label.Y + 29, label.Width - 10, 16);
+        using (var sourceBrush = new SolidBrush(Color.FromArgb(185, 185, 185)))
+        using (var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            g.DrawString(source, _appFont, sourceBrush, sourceRect, fmt);
 
         g.DrawRectangle(Pens.White, r.X, r.Y, r.Width - 1, r.Height - 1);
     }
@@ -243,6 +260,7 @@ internal sealed class EyedropperForm : Form
             _shot.Dispose();
             _hexFont.Dispose();
             _hintFont.Dispose();
+            _appFont.Dispose();
         }
         base.Dispose(disposing);
     }

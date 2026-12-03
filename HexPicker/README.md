@@ -26,10 +26,10 @@ A small Windows system-tray app. Press a hotkey, click any pixel on any screen, 
   | `.gpl` | GIMP, Inkscape, Krita, Blender |
   | `.css` / `.json` / `.txt` | Code and anything else |
 
-- **Match document colors.** Design apps shift colors when drawing them on screen, so a screen pixel can differ from the value in your project. Pick your project's working space (in Settings, or right-click the tray icon) and HexPicker converts the screen value back:
-  - **Rec.709 Gamma 2.4:** After Effects and Premiere projects using that working space. For example, #FD811D displays as #FD7A11, and HexPicker returns #FD811D.
-  - **Gamma 2.2:** working spaces with a pure 2.2 gamma.
-  - **Off** (default): copies exactly what's on screen. Use it for the web, photos, video, and apps that don't color-manage.
+- **Match document colors.** Design apps shift colors when drawing them on screen, so a screen pixel can differ from the value in your project. For example, After Effects in its Rec.709 Gamma 2.4 working space shows #FD811D as #FD7A11. HexPicker can convert the screen value back:
+  - **Automatic** (default): detects which app's window you picked from and uses that app's color space from a list you can edit in Settings. After Effects (`AfterFX`) is set to Rec.709 Gamma 2.4 out of the box. Apps not on the list copy the raw screen value. The loupe shows the detected app and conversion, e.g. `AfterFX · Rec.709 Gamma 2.4`.
+  - **Rec.709 Gamma 2.4 / Gamma 2.2 / Off:** use one conversion for everything.
+  - HexPicker can't read a project's working space directly, because After Effects doesn't expose it to other programs. If a project uses a different working space, change the After Effects rule.
   - Very dark values (below about 20/255) may be off by a step or two, because the screen has fewer distinct shades there.
 - **Settings:** hotkey, run when Windows starts, `#` prefix, lowercase, pick notification, open window after picking, history size.
 - Tray menu with **Recent colors** (click one to copy), Pick a color, Open, Settings and Exit.

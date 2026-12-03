@@ -10,7 +10,25 @@ public sealed class AppSettings
     public bool OpenWindowAfterPick { get; set; }
     public int MaxHistory { get; set; } = 200;
     /// <summary>Converts on-screen colors back to a document color space's values when picking.</summary>
-    public ColorMatchMode ColorMatch { get; set; } = ColorMatchMode.Off;
+    public ColorMatchMode ColorMatch { get; set; } = ColorMatchMode.Auto;
+    /// <summary>Used when <see cref="ColorMatch"/> is Auto: which color space each app's documents use.</summary>
+    public List<AppColorRule> AppRules { get; set; } = AppColorRule.Defaults();
+    /// <summary>Bumped when a setting's default changes, so older settings files can be migrated.</summary>
+    public int SettingsVersion { get; set; }
+    public const int CurrentSettingsVersion = 2;
+}
+
+/// <summary>"Colors picked from this app are in this color space."</summary>
+public sealed class AppColorRule
+{
+    /// <summary>Process name as shown in Task Manager's Details tab, with or without ".exe" (e.g. "AfterFX").</summary>
+    public string App { get; set; } = "";
+    public ColorMatchMode Mode { get; set; } = ColorMatchMode.Off;
+
+    public static List<AppColorRule> Defaults() => new()
+    {
+        new AppColorRule { App = "AfterFX", Mode = ColorMatchMode.Rec709Gamma24 },
+    };
 }
 
 /// <summary>
@@ -26,6 +44,8 @@ public enum ColorMatchMode
     Rec709Gamma24 = 1,
     /// <summary>Pure gamma 2.2 working spaces.</summary>
     Gamma22 = 2,
+    /// <summary>Detect the app under the cursor and use its rule (apps without a rule: Off).</summary>
+    Auto = 3,
 }
 
 public sealed class ColorEntry

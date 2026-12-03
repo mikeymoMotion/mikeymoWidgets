@@ -39,6 +39,14 @@ internal sealed class DataStore
         // Guard against nulls / bad values from hand-edited files.
         Data.Settings ??= new AppSettings();
         Data.Settings.Hotkey ??= Hotkey.Default;
+        Data.Settings.AppRules ??= AppColorRule.Defaults();
+        if (Data.Settings.SettingsVersion < AppSettings.CurrentSettingsVersion)
+        {
+            // v2 introduced automatic per-app color matching; switch existing installs to it.
+            Data.Settings.ColorMatch = ColorMatchMode.Auto;
+            Data.Settings.SettingsVersion = AppSettings.CurrentSettingsVersion;
+        }
+        Data.Settings.AppRules.RemoveAll(r => r == null || string.IsNullOrWhiteSpace(r.App));
         Data.History ??= new List<ColorEntry>();
         Data.Palettes ??= new List<Palette>();
         Data.History.RemoveAll(h => !IsHex(h.Hex));

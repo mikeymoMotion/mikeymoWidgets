@@ -16,6 +16,7 @@ internal static class ColorUtil
 
     public static readonly (ColorMatchMode Mode, string Label)[] MatchModes =
     {
+        (ColorMatchMode.Auto, "Automatic — based on the app you pick from"),
         (ColorMatchMode.Off, "Off — copy exactly what's on screen"),
         (ColorMatchMode.Rec709Gamma24, "Rec.709 Gamma 2.4 (After Effects / Premiere)"),
         (ColorMatchMode.Gamma22, "Gamma 2.2"),
@@ -25,8 +26,29 @@ internal static class ColorUtil
     {
         ColorMatchMode.Rec709Gamma24 => "Rec.709 Gamma 2.4",
         ColorMatchMode.Gamma22 => "Gamma 2.2",
+        ColorMatchMode.Auto => "Automatic",
         _ => "Off",
     };
+
+    /// <summary>The fixed (non-automatic) color spaces, for per-app rules.</summary>
+    public static IEnumerable<(ColorMatchMode Mode, string Label)> FixedMatchModes =>
+        MatchModes.Where(m => m.Mode != ColorMatchMode.Auto);
+
+    /// <summary>The color space to use for a pixel picked from <paramref name="app"/>.</summary>
+    public static ColorMatchMode ResolveMode(AppSettings settings, string? app)
+    {
+        if (settings.ColorMatch != ColorMatchMode.Auto) return settings.ColorMatch;
+        if (string.IsNullOrEmpty(app)) return ColorMatchMode.Off;
+        var rule = settings.AppRules.FirstOrDefault(r =>
+            string.Equals(StripExe(r.App), app, StringComparison.OrdinalIgnoreCase));
+        return rule == null || rule.Mode == ColorMatchMode.Auto ? ColorMatchMode.Off : rule.Mode;
+    }
+
+    public static string StripExe(string app)
+    {
+        app = app.Trim();
+        return app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? app[..^4] : app;
+    }
 
     /// <summary>
     /// Converts a screen (sRGB) pixel into the value it has in a document of the given color space,

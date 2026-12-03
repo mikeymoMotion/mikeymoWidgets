@@ -14,6 +14,7 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _openAfterPick;
     private readonly NumericUpDown _maxHistory;
     private readonly ComboBox _colorMatch;
+    private readonly DataGridView _rules;
 
     /// <summary>The edited settings (valid when the dialog returns OK).</summary>
     public AppSettings Result { get; private set; }
@@ -78,12 +79,49 @@ internal sealed class SettingsForm : Form
         layout.Controls.Add(_colorMatch, 1, row);
         layout.Controls.Add(new Label
         {
-            Text = "Design apps shift colors when drawing them on screen. Pick the project's\n" +
-                   "working space to get the value in your document instead of the screen value.",
+            Text = "Design apps shift colors when drawing them on screen. HexPicker converts the\n" +
+                   "screen value back to your document's value using the color space below.",
             AutoSize = true,
             ForeColor = Color.Gray,
             Margin = new Padding(3, 0, 3, 4),
         }, 1, row + 1);
+        row += 2;
+
+        // Per-app rules used by Automatic mode.
+        layout.Controls.Add(new Label { Text = "Per-app color spaces:", AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Top, Margin = new Padding(0, 8, 10, 0) }, 0, row);
+        _rules = new DataGridView
+        {
+            Width = 380,
+            Height = 130,
+            AllowUserToAddRows = true,
+            AllowUserToDeleteRows = true,
+            AllowUserToResizeRows = false,
+            RowHeadersWidth = 24,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            BackgroundColor = SystemColors.Window,
+            EditMode = DataGridViewEditMode.EditOnEnter,
+            Margin = new Padding(3, 6, 3, 3),
+        };
+        var appColumn = new DataGridViewTextBoxColumn { HeaderText = "App (process name)", FillWeight = 50 };
+        var modeColumn = new DataGridViewComboBoxColumn { HeaderText = "Color space", FillWeight = 50, FlatStyle = FlatStyle.Flat };
+        foreach (var (_, label) in ColorUtil.FixedMatchModes) modeColumn.Items.Add(label);
+        _rules.Columns.Add(appColumn);
+        _rules.Columns.Add(modeColumn);
+        _rules.DefaultValuesNeeded += (_, e) => e.Row.Cells[1].Value = LabelFor(ColorMatchMode.Rec709Gamma24);
+        foreach (var rule in current.AppRules)
+            _rules.Rows.Add(rule.App, LabelFor(rule.Mode));
+        layout.Controls.Add(_rules, 1, row);
+        layout.Controls.Add(new Label
+        {
+            Text = "Used in Automatic mode. Apps not listed copy the screen value. The eyedropper's\n" +
+                   "loupe shows the app name under the cursor, e.g. AfterFX, Photoshop, Illustrator.\n" +
+                   "Select a row and press Delete to remove it.",
+            AutoSize = true,
+            ForeColor = Color.Gray,
+            Margin = new Padding(3, 0, 3, 4),
+        }, 1, row + 1);
+        _colorMatch.SelectedIndexChanged += (_, _) => _rules.Enabled = SelectedMatchMode == ColorMatchMode.Auto;
+        _rules.Enabled = SelectedMatchMode == ColorMatchMode.Auto;
         row += 2;
 
         layout.Controls.Add(new Label { Text = "History size:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 14, 10, 0) }, 0, row);
@@ -153,10 +191,25 @@ internal sealed class SettingsForm : Form
         Result.ShowNotification = _notify.Checked;
         Result.OpenWindowAfterPick = _openAfterPick.Checked;
         Result.MaxHistory = (int)_maxHistory.Value;
-        Result.ColorMatch = ColorUtil.MatchModes[Math.Max(0, _colorMatch.SelectedIndex)].Mode;
+        Result.ColorMatch = SelectedMatchMode;
+        _rules.EndEdit();
+        Result.AppRules = new List<AppColorRule>();
+        foreach (DataGridViewRow r in _rules.Rows)
+        {
+            if (r.IsNewRow) continue;
+            string app = ColorUtil.StripExe(r.Cells[0].Value as string ?? "");
+            if (app.Length == 0) continue;
+            var mode = ColorUtil.FixedMatchModes.FirstOrDefault(m => m.Label == r.Cells[1].Value as string).Mode;
+            Result.AppRules.Add(new AppColorRule { App = app, Mode = mode });
+        }
         DialogResult = DialogResult.OK;
         Close();
     }
+
+    private ColorMatchMode SelectedMatchMode => ColorUtil.MatchModes[Math.Max(0, _colorMatch.SelectedIndex)].Mode;
+
+    private static string LabelFor(ColorMatchMode mode) =>
+        ColorUtil.FixedMatchModes.FirstOrDefault(m => m.Mode == mode).Label ?? ColorUtil.FixedMatchModes.First().Label;
 
     public static AppSettings Clone(AppSettings s) =>
         JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s))!;
